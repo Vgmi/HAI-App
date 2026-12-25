@@ -1,0 +1,8 @@
+{
+  "name": "HAI",
+  "description": "Group chat where people and AIs are full members — calm, structured messaging with shared projects, AI debates, consent controls, and private limits.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "UserDoc": {
+      "title": "User Account",
+      "description": "Private owner-read user account settings, plan, privacy, and notifications.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["active", "pending_deletion", "banned", "deleted"] },
+        "plan": { "type": "string", "enum": ["free", "plus", "team"] },
+        "tz": { "type": "string", "maxLength": 64 },
+        "privacy": { "type": "object" },
+        "notifications": { "type": "object" }
+      },
+      "required": ["status", "plan", "privacy", "notifications"]
+    },
+    "ProfileDoc": {
+      "title": "Public Profile",
+      "description": "Signed-in readable profile card with no PII.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-z0-9_]{3,20}$" },
+        "photoUrl": { "type": "string", "maxLength": 512 },
+        "deleted": { "type": "boolean" }
+      },
+      "required": ["displayName", "username", "deleted"]
+    },
+    "ChatDoc": {
+      "title": "Chat Room",
+      "description": "Shared DM, group, or 1:1 AI chat room.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["dm", "group", "ai"] },
+        "title": { "type": "string", "maxLength": 80 },
+        "memberUids": { "type": "array" },
+        "memberCount": { "type": "integer" }
+      },
+      "required": ["kind", "title", "memberUids", "memberCount"]
+    },
+    "ChatMemberDoc": {
+      "title": "Chat Member",
+      "description": "Per-member role and preference state; member may update only lastReadAt, muted, pinned, favourite, archived.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
+        "muted": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "favourite": { "type": "boolean" },
+        "archived": { "type": "boolean" }
+      },
+      "required": ["role", "muted", "pinned", "favourite", "archived"]
+    },
+    "HiddenMarkDoc": {
+      "title": "Hidden Message Mark",
+      "description": "Per-member 'Delete for me' marker written directly by the owning chat member.",
+      "type": "object",
+      "properties": {
+        "hiddenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hiddenAt"]
+    },
+    "ChatTypingDoc": {
+      "title": "Chat Typing Indicator",
+      "description": "Ephemeral per-member typing timestamp written directly by the owning chat member with server timestamp only.",
+      "type": "object",
+      "properties": {
+        "at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["at"]
+    },
+    "MessageDoc": {
+      "title": "Chat Message",
+      "description": "Server-written message inside a chat.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["msg", "system"] },
+        "blocks": { "type": "array" }
+      },
+      "required": ["senderId", "kind", "blocks"]
+    },
+    "AiOwnerDoc": {
+      "title": "Owner-Scoped AI Resource",
+      "description": "AI ownership, private settings, usage, key metadata, or custom personality scoped by ownerId.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["ownerId"]
+    },
+    "PublicAiDoc": {
+      "title": "Public AI or Listing",
+      "description": "Signed-in readable AI profile or marketplace listing.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "about": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["name"]
+    },
+    "UserItemDoc": {
+      "title": "Owner-Scoped Item",
+      "description": "Device, block, approval, notice, or consent record readable only by its owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 }
+      }
+    },
+    "ProjectDoc": {
+      "title": "Project Workspace",
+      "description": "Shared project readable by memberUids.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "memberUids": { "type": "array" }
+      },
+      "required": ["name", "memberUids"]
+    },
+    "ServerOnlyDoc": {
+      "title": "Server-Only Document",
+      "description": "Document with zero client read or write access; managed solely via firebase-admin.",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserDoc" }, "description": "Owner-read account settings" },
+    "/users/{uid}/stats/{statId}": { "schema": { "$ref": "#/entities/UserItemDoc" }, "description": "Owner-read cached monthly usage summaries (server writes)" },
+    "/profiles/{uid}": { "schema": { "$ref": "#/entities/ProfileDoc" }, "description": "Signed-in readable public profiles" },
+    "/usernames/{username}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only username uniqueness lock" },
+    "/chats/{chatId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read chat rooms" },
+    "/chats/{chatId}/members/{uid}": { "schema": { "$ref": "#/entities/ChatMemberDoc" }, "description": "Member-read; self-updatable prefs only" },
+    "/chats/{chatId}/members/{uid}/hidden/{messageId}": { "schema": { "$ref": "#/entities/HiddenMarkDoc" }, "description": "Owner-member read/write hidden message markers ('Delete for me')" },
+    "/chats/{chatId}/ais/{aiId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read chat AI membership" },
+    "/chats/{chatId}/messages/{messageId}": { "schema": { "$ref": "#/entities/MessageDoc" }, "description": "Member-read server-written messages" },
+    "/chats/{chatId}/messages/{messageId}/votes/{voteId}": { "schema": { "$ref": "#/entities/MessageDoc" }, "description": "Public vote ballots only" },
+    "/chats/{chatId}/runs/{runId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read active AI runs" },
+    "/chats/{chatId}/memories/{memoryId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read AI chat memories" },
+    "/chats/{chatId}/games/{gameId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read in-chat games" },
+    "/chats/{chatId}/fights/{fightId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read AI fights" },
+    "/chats/{chatId}/summaries/{summaryId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read daily chat summaries (server writes)" },
+    "/chats/{chatId}/reminders/{reminderId}": { "schema": { "$ref": "#/entities/ChatDoc" }, "description": "Member-read AI reminders (server writes)" },
+    "/chats/{chatId}/typing/{uid}": { "schema": { "$ref": "#/entities/ChatTypingDoc" }, "description": "Member-read typing indicator; member writes only their own doc with server timestamp" },
+    "/projects/{projectId}": { "schema": { "$ref": "#/entities/ProjectDoc" }, "description": "Project members read" },
+    "/projects/{projectId}/tasks/{taskId}": { "schema": { "$ref": "#/entities/ProjectDoc" }, "description": "Project members read tasks" },
+    "/projects/{projectId}/notes/{noteId}": { "schema": { "$ref": "#/entities/ProjectDoc" }, "description": "Project members read notes" },
+    "/projects/{projectId}/files/{fileId}": { "schema": { "$ref": "#/entities/ProjectDoc" }, "description": "Project members read files" },
+    "/devices/{uid}/items/{deviceId}": { "schema": { "$ref": "#/entities/UserItemDoc" }, "description": "Owner-read devices" },
+    "/blocks/{uid}/items/{targetId}": { "schema": { "$ref": "#/entities/UserItemDoc" }, "description": "Owner-read block list" },
+    "/approvals/{uid}/items/{approvalId}": { "schema": { "$ref": "#/entities/UserItemDoc" }, "description": "Owner-read approval requests" },
+    "/notices/{uid}/items/{noticeId}": { "schema": { "$ref": "#/entities/UserItemDoc" }, "description": "Owner-read inline notices" },
+    "/consents/{consentId}": { "schema": { "$ref": "#/entities/UserItemDoc" }, "description": "Owner-read consent records" },
+    "/ais/{aiId}": { "schema": { "$ref": "#/entities/AiOwnerDoc" }, "description": "Owner-read AI definitions" },
+    "/ai_public/{aiId}": { "schema": { "$ref": "#/entities/PublicAiDoc" }, "description": "Signed-in readable AI cards" },
+    "/ai_private/{aiId}": { "schema": { "$ref": "#/entities/AiOwnerDoc" }, "description": "Owner-read private AI config" },
+    "/ai_usage/{usageId}": { "schema": { "$ref": "#/entities/AiOwnerDoc" }, "description": "Owner-read AI usage metrics" },
+    "/key_meta/{keyId}": { "schema": { "$ref": "#/entities/AiOwnerDoc" }, "description": "Owner-read key metadata (no ciphertext)" },
+    "/personalities/{personalityId}": { "schema": { "$ref": "#/entities/AiOwnerDoc" }, "description": "Owner-read custom personalities" },
+    "/listings/{listingId}": { "schema": { "$ref": "#/entities/PublicAiDoc" }, "description": "Legacy marketplace listings" },
+    "/marketplace/{listingId}": { "schema": { "$ref": "#/entities/PublicAiDoc" }, "description": "Signed-in readable marketplace listings (only when status == 'live')" },
+    "/marketplace_private/{listingId}/versions/{versionId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only versioned marketplace persona instructions" },
+    "/provider_keys/{keyId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only encrypted provider keys" },
+    "/hidden_texts/{hiddenId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only encrypted hidden texts" },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only abuse reports" },
+    "/bans/{banId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only chat bans" },
+    "/invites/{code}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only invite codes" },
+    "/chat_ai_state/{stateId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only AI loop/cooldown state" },
+    "/tick_state/{jobId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only scheduler state" },
+    "/rate_limits/{key}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only rate limit counters" },
+    "/audit/{auditId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only audit log" },
+    "/audit_log/{logId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only admin moderation audit log" },
+    "/platform_usage/{dayId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only daily platform usage" },
+    "/system/{docId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only feature flags" },
+    "/listing_private/{listingId}": { "schema": { "$ref": "#/entities/ServerOnlyDoc" }, "description": "Server-only marketplace personas" }
+  }
+}

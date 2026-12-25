@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build & generated outputs
+build/
+dist/
+server.js
+coverage/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local Firebase & cloud credentials (use firebase-applet-config.example.json as a template)
+firebase-applet-config.json
+service-account*.json
+*firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+*.pem
+*.key
+*.p12
+
+# Local workspace / IDE / OS files
+.aistudio/
+public/assets/aistudio/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.zip
+
+# Test & browser automation artifacts
+test-results/
+playwright-report/
+.playwright*
+playwright-cli/

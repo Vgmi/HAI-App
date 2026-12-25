@@ -1,0 +1,443 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Hardened Primitives ===
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Path-based membership check: single get() on chats/{chatId} per query/request
+    function isChatMember(chatId) {
+      let chat = get(/databases/$(database)/documents/chats/$(chatId));
+      return isSignedIn()
+        && isValidId(chatId)
+        && chat != null
+        && chat.data.memberUids is list
+        && request.auth.uid in chat.data.memberUids;
+    }
+
+    // Path-based membership check: single get() on projects/{projectId} per query/request
+    function isProjectMember(projectId) {
+      let proj = get(/databases/$(database)/documents/projects/$(projectId));
+      return isSignedIn()
+        && isValidId(projectId)
+        && proj != null
+        && proj.data.memberUids is list
+        && request.auth.uid in proj.data.memberUids;
+    }
+
+    // Validation blueprint for the ONLY client-writable document:
+    // chats/{chatId}/members/{uid} preference updates.
+    function isValidMemberPrefUpdate(next, prev) {
+      let changed = next.diff(prev).affectedKeys();
+      return changed.hasOnly(['lastReadAt', 'muted', 'pinned', 'favourite', 'archived'])
+        // Immutable membership fields cannot change
+        && next.get('role', null) == prev.get('role', null)
+        && next.get('joinedAt', null) == prev.get('joinedAt', null)
+        && next.get('clearedAt', null) == prev.get('clearedAt', null)
+        // Strict type checks for every allowed preference field
+        && (!('lastReadAt' in changed) || next.lastReadAt == null || next.lastReadAt is timestamp)
+        && (!('muted' in changed) || next.muted is bool)
+        && (!('pinned' in changed) || next.pinned is bool)
+        && (!('favourite' in changed) || next.favourite is bool)
+        && (!('archived' in changed) || next.archived is bool);
+    }
+
+    // Validation blueprint for Task 6 'Delete for me' hidden-marks documents:
+    // chats/{chatId}/members/{uid}/hidden/{messageId}
+    function isValidHiddenMark(data) {
+      return data.keys().hasAll(['hiddenAt'])
+        && data.keys().hasOnly(['hiddenAt'])
+        && data.hiddenAt is timestamp;
+    }
+
+    // Validation blueprint for Task 18 typing documents:
+    // chats/{chatId}/typing/{uid} — only { at: request.time } (server timestamp)
+    function isValidTypingDoc(data) {
+      return data.keys().hasAll(['at'])
+        && data.keys().hasOnly(['at'])
+        && data.at is timestamp
+        && data.at == request.time;
+    }
+
+    // =========================================================================
+    // 1. OWNER-UID READ-ONLY COLLECTIONS (that uid only; server writes)
+    // =========================================================================
+
+    match /users/{uid} {
+      allow get: if isOwnerUid(uid) && isValidId(uid);
+      allow list, write: if false;
+
+      match /stats/{statId} {
+        allow get: if isOwnerUid(uid) && isValidId(uid) && isValidId(statId);
+        allow list: if isOwnerUid(uid) && isValidId(uid);
+        allow write: if false;
+      }
+    }
+
+    match /devices/{uid}/items/{deviceId} {
+      allow get: if isOwnerUid(uid) && isValidId(uid) && isValidId(deviceId);
+      allow list: if isOwnerUid(uid) && isValidId(uid);
+      allow write: if false;
+    }
+
+    match /blocks/{uid}/items/{targetId} {
+      allow get: if isOwnerUid(uid) && isValidId(uid) && isValidId(targetId);
+      allow list: if isOwnerUid(uid) && isValidId(uid);
+      allow write: if false;
+    }
+
+    match /approvals/{uid}/items/{approvalId} {
+      allow get: if isOwnerUid(uid) && isValidId(uid) && isValidId(approvalId);
+      allow list: if isOwnerUid(uid) && isValidId(uid);
+      allow write: if false;
+    }
+
+    match /notices/{uid}/items/{noticeId} {
+      allow get: if isOwnerUid(uid) && isValidId(uid) && isValidId(noticeId);
+      allow list: if isOwnerUid(uid) && isValidId(uid);
+      allow write: if false;
+    }
+
+    // Task 20: Owner-only Arena practice sessions (private; server writes)
+    match /arena_practice/{uid}/items/{itemId} {
+      allow get: if isOwnerUid(uid) && isValidId(uid) && isValidId(itemId);
+      allow list: if isOwnerUid(uid) && isValidId(uid);
+      allow write: if false;
+    }
+
+    match /consents/{consentId} {
+      allow get: if isSignedIn() && isValidId(consentId) && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // =========================================================================
+    // 2. PUBLIC-TO-SIGNED-IN READ-ONLY COLLECTIONS (any signed-in user; server writes)
+    // =========================================================================
+
+    match /profiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /ai_public/{aiId} {
+      allow get: if isSignedIn() && isValidId(aiId);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Task 21: Marketplace catalog — readable by signed-in users ONLY when status == 'live'
+    match /marketplace/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) && existing().status == 'live';
+      allow list: if isSignedIn() && existing().status == 'live';
+      allow write: if false;
+    }
+
+    // =========================================================================
+    // 3. OWNER-ID READ-ONLY COLLECTIONS (ownerId == request.auth.uid; server writes)
+    // =========================================================================
+
+    match /ais/{aiId} {
+      allow get: if isSignedIn() && isValidId(aiId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /ai_private/{aiId} {
+      allow get: if isSignedIn() && isValidId(aiId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /ai_usage/{usageId} {
+      allow get: if isSignedIn() && isValidId(usageId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /key_meta/{keyId} {
+      allow get: if isSignedIn() && isValidId(keyId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /personalities/{personalityId} {
+      allow get: if isSignedIn() && isValidId(personalityId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // =========================================================================
+    // 4. CHATS AND SUBCOLLECTIONS (chat members only; limited member preference update)
+    // =========================================================================
+
+    match /chats/{chatId} {
+      allow get: if isSignedIn()
+        && isValidId(chatId)
+        && existing().memberUids is list
+        && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().memberUids;
+      allow write: if false;
+
+      // Client-writable member preference updates (only lastReadAt, muted, pinned, favourite, archived)
+      match /members/{uid} {
+        allow get: if isChatMember(chatId) && isValidId(uid);
+        allow list: if isChatMember(chatId);
+        allow create, delete: if false;
+        allow update: if isOwnerUid(uid)
+          && isValidId(uid)
+          && isValidMemberPrefUpdate(incoming(), existing())
+          && isChatMember(chatId);
+
+        // Task 6 'Delete for me': member writes only their own hidden message markers
+        match /hidden/{messageId} {
+          allow get: if isOwnerUid(uid) && isValidId(uid) && isValidId(messageId) && isChatMember(chatId);
+          allow list: if isOwnerUid(uid) && isValidId(uid) && isChatMember(chatId);
+          allow create, update: if isOwnerUid(uid)
+            && isValidId(uid)
+            && isValidId(messageId)
+            && isValidHiddenMark(incoming())
+            && isChatMember(chatId);
+          allow delete: if isOwnerUid(uid) && isValidId(uid) && isValidId(messageId) && isChatMember(chatId);
+        }
+      }
+
+      match /ais/{aiId} {
+        allow get: if isChatMember(chatId) && isValidId(aiId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+      }
+
+      match /messages/{messageId} {
+        allow get: if isChatMember(chatId) && isValidId(messageId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+
+        match /votes/{voteId} {
+          allow get: if isChatMember(chatId)
+            && isValidId(messageId)
+            && isValidId(voteId)
+            && ('public' in existing() && existing().public == true);
+          allow list: if isChatMember(chatId)
+            && isValidId(messageId)
+            && existing().public == true;
+          allow write: if false;
+        }
+      }
+
+      match /runs/{runId} {
+        allow get: if isChatMember(chatId) && isValidId(runId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isChatMember(chatId) && isValidId(memoryId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+      }
+
+      match /games/{gameId} {
+        allow get: if isChatMember(chatId) && isValidId(gameId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+
+        // Task 19: Hidden game choices (e.g. RPS first mover) — strictly server-only
+        match /secrets/{uid} {
+          allow read, write: if false;
+        }
+      }
+
+      match /fights/{fightId} {
+        allow get: if isChatMember(chatId) && isValidId(fightId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+
+        // Task 20: Fight rounds readable by chat members; votes and tally strictly server-only
+        match /rounds/{roundId} {
+          allow get: if isChatMember(chatId) && isValidId(fightId) && isValidId(roundId);
+          allow list: if isChatMember(chatId) && isValidId(fightId);
+          allow write: if false;
+
+          match /votes/{uid} {
+            allow read, write: if false;
+          }
+
+          match /tally/{docId} {
+            allow read, write: if false;
+          }
+        }
+      }
+
+      // Task 20: Per-chat AI fight scoreboard
+      match /fight_scores/{aiId} {
+        allow get: if isChatMember(chatId) && isValidId(aiId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+      }
+
+      match /summaries/{summaryId} {
+        allow get: if isChatMember(chatId) && isValidId(summaryId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isChatMember(chatId) && isValidId(reminderId);
+        allow list: if isChatMember(chatId);
+        allow write: if false;
+      }
+
+      // Task 18: member reads chat typing state; writes ONLY their own doc with ONLY a server timestamp
+      match /typing/{uid} {
+        allow get: if isChatMember(chatId) && isValidId(uid);
+        allow list: if isChatMember(chatId);
+        allow create, update: if isOwnerUid(uid)
+          && isValidId(uid)
+          && isValidTypingDoc(incoming())
+          && isChatMember(chatId);
+        allow delete: if isOwnerUid(uid) && isValidId(uid) && isChatMember(chatId);
+      }
+    }
+
+    // =========================================================================
+    // 5. PROJECTS AND SUBCOLLECTIONS (project memberUids only; server writes)
+    // =========================================================================
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn()
+        && isValidId(projectId)
+        && existing().memberUids is list
+        && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().memberUids;
+      allow write: if false;
+
+      match /tasks/{taskId} {
+        allow get: if isProjectMember(projectId) && isValidId(taskId);
+        allow list: if isProjectMember(projectId);
+        allow write: if false;
+      }
+
+      match /notes/{noteId} {
+        allow get: if isProjectMember(projectId) && isValidId(noteId);
+        allow list: if isProjectMember(projectId);
+        allow write: if false;
+      }
+
+      match /files/{fileId} {
+        allow get: if isProjectMember(projectId) && isValidId(fileId);
+        allow list: if isProjectMember(projectId);
+        allow write: if false;
+      }
+    }
+
+    // =========================================================================
+    // 6. SERVER-ONLY COLLECTIONS (NO CLIENT ACCESS AT ALL)
+    // =========================================================================
+
+    match /provider_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /hidden_texts/{hiddenId} {
+      allow read, write: if false;
+    }
+
+    match /reports/{reportId} {
+      allow read, write: if false;
+    }
+
+    match /bans/{banId} {
+      allow read, write: if false;
+    }
+
+    match /invites/{code} {
+      allow read, write: if false;
+    }
+
+    match /usernames/{username} {
+      allow read, write: if false;
+    }
+
+    match /chat_ai_state/{stateId} {
+      allow read, write: if false;
+    }
+
+    match /tick_state/{jobId} {
+      allow read, write: if false;
+    }
+
+    match /rate_limits/{key} {
+      allow read, write: if false;
+    }
+
+    match /audit/{auditId} {
+      allow read, write: if false;
+    }
+
+    // Task 22: Admin moderation audit log — strictly server-only
+    match /audit_log/{logId} {
+      allow read, write: if false;
+    }
+
+    match /platform_usage/{dayId} {
+      allow read, write: if false;
+    }
+
+    match /system/{docId} {
+      allow read, write: if false;
+    }
+
+    match /listing_private/{listingId} {
+      allow read, write: if false;
+    }
+
+    // Task 21: Marketplace versioned persona instructions — strictly server-only
+    match /marketplace_private/{listingId} {
+      allow read, write: if false;
+
+      match /versions/{versionId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Task 24: Private media records (object keys, dimensions, ownership) — strictly server-only
+    match /media/{mediaId} {
+      allow read, write: if false;
+    }
+  }
+}

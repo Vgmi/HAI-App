@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #F2F2F4;
+  --elevated: #FFFFFF;
+  --fg: #0E0F10;
+  --fg2: #6C6F75;
+  --fg3: #A2A5AA;
+  --line: #E4E4E7;
+  --fill: #F0F0F2;
+  --chat: #ECEEF0;
+  --bubble-in: #FFFFFF;
+  --bubble-out: #DDE8F8;
+  --ink: #141516;
+  --ink-fg: #FFFFFF;
+  --accent: #2B6FD6;
+  --accent-soft: #E9F0FB;
+  --warn: #A35F00;
+  --warn-soft: #FBF2E3;
+  --danger: #CF3328;
+  --danger-soft: #FCECEA;
+  --rail: #F6F6F8;
+}
+
+.dark {
+  --bg: #141516;
+  --surface: #0C0C0D;
+  --elevated: #1C1D1F;
+  --fg: #ECEEF0;
+  --fg2: #989BA1;
+  --fg3: #63666B;
+  --line: #27282B;
+  --fill: #222326;
+  --chat: #0D0E0F;
+  --bubble-in: #1D1E21;
+  --bubble-out: #1F3A5E;
+  --ink: #ECEEF0;
+  --ink-fg: #141516;
+  --accent: #5797F7;
+  --accent-soft: #19283F;
+  --warn: #EBA245;
+  --warn-soft: #2E230F;
+  --danger: #FB6A5F;
+  --danger-soft: #361B19;
+  --rail: #101112;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle thin scrollbars */
+.hai-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.hai-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.hai-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hai-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--line);
+  border-radius: 999px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes haiFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hai-msg-enter {
+  animation: haiFadeUp 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
