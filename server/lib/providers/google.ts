@@ -43,7 +43,7 @@ function defaultCreateClient(apiKey: string, timeoutMs: number): GoogleGenAI {
       baseUrl: verifiedUrl.origin,
       timeout: timeoutMs,
       headers: {
-        'User-Agent': 'aistudio-build',
+        'User-Agent': 'hai-app',
       },
     },
   });

@@ -17,7 +17,11 @@ export function getFirebaseAppletConfig(): FirebaseAppletConfig {
   if (cachedConfig) return cachedConfig;
   const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
   const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirebaseAppletConfig;
-  if (!parsed.projectId || parsed.projectId === 'remixed-project-id') {
+  if (
+    !parsed.projectId ||
+    parsed.projectId === 'remixed-project-id' ||
+    parsed.projectId === 'YOUR_FIREBASE_PROJECT_ID'
+  ) {
     throw new Error('Firebase project is not configured in firebase-applet-config.json.');
   }
   cachedConfig = parsed;

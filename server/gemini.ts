@@ -17,7 +17,7 @@ function createGeminiClient(): GoogleGenAI {
     apiKey,
     httpOptions: {
       headers: {
-        'User-Agent': 'aistudio-build',
+        'User-Agent': 'hai-app',
       },
     },
   });
